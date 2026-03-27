@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import type { AppSettings } from "../types/conversion";
+import type { AppSettings, ConversionSummary } from "../types/conversion";
 import {
   addPathsToTask,
+  applyFileStatus,
+  applySummary,
   canStartConversion,
   createEmptyTaskState,
+  detectFileKind,
 } from "./useConverterTask";
+
+describe("detectFileKind", () => {
+  it("returns null for unknown extension", () => {
+    expect(detectFileKind("C:/media/readme.txt")).toBeNull();
+  });
+
+  it("detects uppercase extensions", () => {
+    expect(detectFileKind("C:/media/TRACK.MP3")).toBe("audio");
+  });
+});
 
 describe("addPathsToTask", () => {
   it("keeps same-kind files and ignores duplicates", () => {
@@ -22,6 +35,20 @@ describe("addPathsToTask", () => {
     expect(result.mixedKind).toBe(false);
   });
 
+  it("deduplicates Windows paths that differ only by case", () => {
+    const initial = createEmptyTaskState();
+    const result = addPathsToTask(initial, [
+      "C:/Media/Track.mp3",
+      "c:/media/track.mp3",
+    ]);
+
+    expect(result.state.kind).toBe("audio");
+    expect(result.state.items).toHaveLength(1);
+    expect(result.duplicates).toEqual(["c:/media/track.mp3"]);
+    expect(result.unsupported).toEqual([]);
+    expect(result.mixedKind).toBe(false);
+  });
+
   it("rejects mixed file kinds", () => {
     const initial = createEmptyTaskState();
     const result = addPathsToTask(initial, [
@@ -31,6 +58,56 @@ describe("addPathsToTask", () => {
 
     expect(result.state.items).toHaveLength(0);
     expect(result.mixedKind).toBe(true);
+  });
+});
+
+describe("applyFileStatus", () => {
+  it("updates only the targeted item", () => {
+    const initial = addPathsToTask(createEmptyTaskState(), [
+      "C:/media/track.mp3",
+      "C:/media/podcast.wav",
+    ]).state;
+    const target = initial.items[1];
+    const untouched = initial.items[0];
+
+    const next = applyFileStatus(initial, {
+      id: target.id,
+      status: "success",
+      message: "converted",
+      outputPath: "D:/converted/podcast.wav",
+      completed: 1,
+      total: 2,
+    });
+
+    expect(next.items[1]).toMatchObject({
+      id: target.id,
+      status: "success",
+      message: "converted",
+      outputPath: "D:/converted/podcast.wav",
+    });
+    expect(next.items[0]).toEqual(untouched);
+  });
+});
+
+describe("applySummary", () => {
+  it("writes summary and stops running state", () => {
+    const summary: ConversionSummary = {
+      total: 2,
+      success: 1,
+      failed: 1,
+      skipped: 0,
+      outputDirectories: ["D:/converted"],
+    };
+    const runningState = {
+      ...addPathsToTask(createEmptyTaskState(), ["C:/media/track.mp3"]).state,
+      isRunning: true,
+      summary: null,
+    };
+
+    const next = applySummary(runningState, summary);
+
+    expect(next.summary).toEqual(summary);
+    expect(next.isRunning).toBe(false);
   });
 });
 

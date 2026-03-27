@@ -12,6 +12,13 @@ function normalisePath(inputPath: string): string {
   return inputPath.replaceAll("\\", "/");
 }
 
+function pathKey(inputPath: string): string {
+  const normalised = normalisePath(inputPath);
+  return /^[a-zA-Z]:\//.test(normalised) || normalised.startsWith("//")
+    ? normalised.toLowerCase()
+    : normalised;
+}
+
 function fileNameFromPath(inputPath: string): string {
   const parts = normalisePath(inputPath).split("/");
   return parts[parts.length - 1] ?? inputPath;
@@ -73,11 +80,11 @@ export function addPathsToTask(
   const duplicates: string[] = [];
   const unsupported: string[] = [];
   const accepted: ConversionItem[] = [];
-  const existingIds = new Set(next.items.map((item) => item.id));
+  const existingIds = new Set(next.items.map((item) => pathKey(item.inputPath)));
   let incomingKind: FileKind | null = null;
 
   for (const inputPath of incomingPaths) {
-    const id = normalisePath(inputPath);
+    const id = pathKey(inputPath);
     if (existingIds.has(id)) {
       duplicates.push(inputPath);
       continue;
