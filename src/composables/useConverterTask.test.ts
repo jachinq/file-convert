@@ -35,6 +35,22 @@ describe("addPathsToTask", () => {
 });
 
 describe("canStartConversion", () => {
+  it("returns false when outputStrategy is missing even if files and outputFormat exist", () => {
+    const initial = createEmptyTaskState();
+    const withFiles = addPathsToTask(initial, ["C:/media/track.mp3"]).state;
+    const configuredSettings: AppSettings = { defaultOutputDir: "D:/converted" };
+
+    expect(
+      canStartConversion(
+        {
+          ...withFiles,
+          outputFormat: "flac",
+        },
+        configuredSettings,
+      ),
+    ).toBe(false);
+  });
+
   it("requires output format, output strategy and default directory when needed", () => {
     const initial = createEmptyTaskState();
     const withFiles = addPathsToTask(initial, ["C:/media/track.mp3"]).state;
