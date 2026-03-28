@@ -110,6 +110,19 @@ describe("App", () => {
     expect(wrapper.text()).toContain("选择本次输出目录");
   });
 
+  it("stores null when the strategy select returns the placeholder value", async () => {
+    const wrapper = mount(App);
+    await flushPromises();
+    await addAudioFiles(wrapper);
+
+    await wrapper.get('[data-test="strategy-select"]').setValue("taskDirectory");
+    expect(wrapper.getComponent({ name: "TaskConfigPanel" }).props("outputStrategy")).toBe("taskDirectory");
+
+    await wrapper.get('[data-test="strategy-select"]').setValue("");
+
+    expect(wrapper.getComponent({ name: "TaskConfigPanel" }).props("outputStrategy")).toBeNull();
+  });
+
   it("prevents removing files while conversion is running", async () => {
     const deferred = createDeferred<Awaited<ReturnType<typeof tauri.runConversion>>>();
     runConversionMock.mockReturnValueOnce(deferred.promise);

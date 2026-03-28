@@ -13,11 +13,16 @@ defineProps<{
 
 const emit = defineEmits<{
   setFormat: [value: string];
-  setStrategy: [value: OutputStrategy];
+  setStrategy: [value: OutputStrategy | null];
   pickTaskDirectory: [];
   start: [];
   clear: [];
 }>();
+
+function handleStrategyChange(event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  emit("setStrategy", value === "" ? null : (value as OutputStrategy));
+}
 </script>
 
 <template>
@@ -46,7 +51,7 @@ const emit = defineEmits<{
         data-test="strategy-select"
         :value="outputStrategy ?? ''"
         :disabled="!kind || isRunning"
-        @change="emit('setStrategy', ($event.target as HTMLSelectElement).value as OutputStrategy)"
+        @change="handleStrategyChange"
       >
         <option value="">请选择</option>
         <option value="defaultDirectory">应用默认路径</option>
