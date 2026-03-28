@@ -47,6 +47,8 @@ describe("App", () => {
     await wrapper.get('[data-test="drop-zone"]').trigger("click");
     await flushPromises();
 
+    expect(wrapper.text()).not.toContain("选择本次输出目录");
+
     await wrapper.get('[data-test="strategy-select"]').setValue("taskDirectory");
 
     expect(wrapper.text()).toContain("选择本次输出目录");
