@@ -9,6 +9,14 @@ pub fn build_output_path(
     default_directory: Option<&Path>,
     task_directory: Option<&Path>,
 ) -> Result<PathBuf, String> {
+    if target_format.is_empty()
+        || target_format.starts_with('.')
+        || target_format.contains('/')
+        || target_format.contains('\\')
+    {
+        return Err(format!("非法目标格式：{target_format}"));
+    }
+
     let file_stem = input_path
         .file_stem()
         .and_then(|value| value.to_str())
@@ -81,6 +89,52 @@ mod tests {
         .unwrap();
 
         assert_eq!(output, Path::new("C:/media/song.mp3"));
+    }
+
+    #[test]
+    fn uses_default_directory_strategy() {
+        let output = build_output_path(
+            Path::new("C:/media/song.wav"),
+            "mp3",
+            &OutputStrategy::DefaultDirectory,
+            Some(Path::new("D:/exports")),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(output, Path::new("D:/exports/song.mp3"));
+    }
+
+    #[test]
+    fn uses_task_directory_strategy() {
+        let output = build_output_path(
+            Path::new("C:/media/song.wav"),
+            "mp3",
+            &OutputStrategy::TaskDirectory,
+            None,
+            Some(Path::new("D:/tasks/current")),
+        )
+        .unwrap();
+
+        assert_eq!(output, Path::new("D:/tasks/current/song.mp3"));
+    }
+
+    #[test]
+    fn rejects_invalid_target_format() {
+        for invalid_target_format in ["", ".mp3", "mp/3", "mp\\3"] {
+            let result = build_output_path(
+                Path::new("C:/media/song.wav"),
+                invalid_target_format,
+                &OutputStrategy::SourceDirectory,
+                None,
+                None,
+            );
+
+            assert!(
+                result.is_err(),
+                "expected invalid target format {invalid_target_format:?} to be rejected"
+            );
+        }
     }
 
     #[test]
