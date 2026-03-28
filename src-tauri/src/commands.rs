@@ -1,0 +1,29 @@
+use tauri::{AppHandle, Window};
+
+use crate::{
+    conversion,
+    models::{AppSettings, ConvertRequest, ConvertSummary},
+    settings,
+};
+
+#[tauri::command]
+pub fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
+    settings::load_settings(&app)
+}
+
+#[tauri::command]
+pub fn update_default_output_dir(app: AppHandle, path: Option<String>) -> Result<AppSettings, String> {
+    let settings = AppSettings {
+        default_output_dir: path,
+    };
+    settings::save_settings(&app, &settings)
+}
+
+#[tauri::command]
+pub fn run_conversion(
+    app: AppHandle,
+    window: Window,
+    request: ConvertRequest,
+) -> Result<ConvertSummary, String> {
+    conversion::service::run_conversion(app, window, request)
+}
