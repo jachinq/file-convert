@@ -40,6 +40,10 @@ function replaceTask(next: ConversionTaskState) {
   Object.assign(task, next);
 }
 
+function setTaskError(error: unknown) {
+  task.error = error instanceof Error ? error.message : String(error);
+}
+
 function handleIncomingPaths(paths: string[]) {
   const result = addPathsToTask(task, paths);
   replaceTask(result.state);
@@ -61,21 +65,35 @@ async function handlePickTaskDirectory() {
 }
 
 async function handlePickDefaultDirectory() {
-  const selected = await pickFolder();
-  if (!selected) {
-    return;
-  }
+  try {
+    const selected = await pickFolder();
+    if (!selected) {
+      return;
+    }
 
-  const updated = await saveDefaultOutputDir(selected);
-  settings.defaultOutputDir = updated.defaultOutputDir;
+    const updated = await saveDefaultOutputDir(selected);
+    settings.defaultOutputDir = updated.defaultOutputDir;
+    task.error = null;
+  } catch (error) {
+    setTaskError(error);
+  }
 }
 
 async function handleClearDefaultDirectory() {
-  const updated = await saveDefaultOutputDir(null);
-  settings.defaultOutputDir = updated.defaultOutputDir;
+  try {
+    const updated = await saveDefaultOutputDir(null);
+    settings.defaultOutputDir = updated.defaultOutputDir;
+    task.error = null;
+  } catch (error) {
+    setTaskError(error);
+  }
 }
 
 function handleRemove(id: string) {
+  if (task.isRunning) {
+    return;
+  }
+
   task.items = task.items.filter((item) => item.id !== id);
   if (task.items.length === 0) {
     replaceTask(createEmptyTaskState());
@@ -104,31 +122,51 @@ async function handleStart() {
     replaceTask(applySummary(task, summary));
   } catch (error) {
     task.isRunning = false;
-    task.error = error instanceof Error ? error.message : String(error);
+    setTaskError(error);
   }
 }
 
 async function openFirstOutputDirectory() {
   const first = task.summary?.outputDirectories[0];
-  if (first) {
+  if (!first) {
+    return;
+  }
+
+  try {
     await revealOutput(first);
+    task.error = null;
+  } catch (error) {
+    setTaskError(error);
+  }
+}
+
+async function registerListener(register: () => Promise<() => void | Promise<void>>) {
+  try {
+    unlisten.push(await register());
+  } catch (error) {
+    setTaskError(error);
   }
 }
 
 onMounted(async () => {
-  const loaded = await loadSettings();
-  settings.defaultOutputDir = loaded.defaultOutputDir;
+  try {
+    const loaded = await loadSettings();
+    settings.defaultOutputDir = loaded.defaultOutputDir;
+    task.error = null;
+  } catch (error) {
+    setTaskError(error);
+  }
 
-  unlisten.push(await listenForDragDrop((paths) => {
+  await registerListener(async () => listenForDragDrop((paths) => {
     isDragging.value = false;
     handleIncomingPaths(paths);
   }));
 
-  unlisten.push(await listenForFileStatus((payload) => {
+  await registerListener(async () => listenForFileStatus((payload) => {
     replaceTask(applyFileStatus(task, payload));
   }));
 
-  unlisten.push(await listenForTaskSummary((payload) => {
+  await registerListener(async () => listenForTaskSummary((payload) => {
     replaceTask(applySummary(task, payload));
   }));
 });
@@ -178,7 +216,7 @@ onUnmounted(() => {
         <p v-if="unsupported.length > 0" class="warning">不支持的文件：{{ unsupported.join("、") }}</p>
         <p v-if="task.error" class="warning">{{ task.error }}</p>
 
-        <FileList :items="task.items" @remove="handleRemove" />
+        <FileList :items="task.items" :is-running="task.isRunning" @remove="handleRemove" />
 
         <section v-if="task.summary" class="panel summary">
           <h2>转换结果</h2>

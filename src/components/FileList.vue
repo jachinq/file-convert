@@ -3,6 +3,7 @@ import type { ConversionItem } from "../types/conversion";
 
 defineProps<{
   items: ConversionItem[];
+  isRunning: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -21,7 +22,7 @@ const emit = defineEmits<{
           <div class="meta">{{ item.status }}<span v-if="item.message"> · {{ item.message }}</span></div>
           <div v-if="item.outputPath" class="meta">{{ item.outputPath }}</div>
         </div>
-        <button type="button" @click="emit('remove', item.id)">移除</button>
+        <button type="button" :disabled="isRunning" @click="emit('remove', item.id)">移除</button>
       </li>
     </ul>
   </section>
