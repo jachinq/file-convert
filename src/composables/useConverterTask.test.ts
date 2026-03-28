@@ -193,4 +193,35 @@ describe("canStartConversion", () => {
       ),
     ).toBe(true);
   });
+
+  it("returns false when default output directory is only whitespace", () => {
+    const withFiles = addPathsToTask(createEmptyTaskState(), ["C:/media/track.mp3"]).state;
+
+    expect(
+      canStartConversion(
+        {
+          ...withFiles,
+          outputFormat: "flac",
+          outputStrategy: "defaultDirectory",
+        },
+        { defaultOutputDir: "   " },
+      ),
+    ).toBe(false);
+  });
+
+  it("returns false when task directory is only whitespace", () => {
+    const withFiles = addPathsToTask(createEmptyTaskState(), ["C:/media/track.mp3"]).state;
+
+    expect(
+      canStartConversion(
+        {
+          ...withFiles,
+          outputFormat: "flac",
+          outputStrategy: "taskDirectory",
+          taskDirectory: "   ",
+        },
+        { defaultOutputDir: "D:/converted" },
+      ),
+    ).toBe(false);
+  });
 });

@@ -137,11 +137,14 @@ export function canStartConversion(
     return false;
   }
 
-  if (state.outputStrategy === "defaultDirectory" && !settings.defaultOutputDir) {
+  if (
+    state.outputStrategy === "defaultDirectory" &&
+    !settings.defaultOutputDir?.trim()
+  ) {
     return false;
   }
 
-  if (state.outputStrategy === "taskDirectory" && !state.taskDirectory) {
+  if (state.outputStrategy === "taskDirectory" && !state.taskDirectory?.trim()) {
     return false;
   }
 
