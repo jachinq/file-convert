@@ -28,6 +28,13 @@ pub struct PreparedTask {
     pub jobs: Vec<PreparedJob>,
 }
 
+fn normalize_optional_directory(path: Option<&String>) -> Option<PathBuf> {
+    path.and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
+    })
+}
+
 pub fn prepare_jobs(request: &ConvertRequest, settings: &AppSettings) -> Result<PreparedTask, String> {
     if request.input_paths.is_empty() {
         return Err("请至少选择一个文件".to_string());
@@ -46,8 +53,8 @@ pub fn prepare_jobs(request: &ConvertRequest, settings: &AppSettings) -> Result<
         return Err("目标格式与当前文件类型不匹配".to_string());
     }
 
-    let default_directory = settings.default_output_dir.as_ref().map(PathBuf::from);
-    let task_directory = request.task_directory.as_ref().map(PathBuf::from);
+    let default_directory = normalize_optional_directory(settings.default_output_dir.as_ref());
+    let task_directory = normalize_optional_directory(request.task_directory.as_ref());
 
     let jobs = input_paths
         .into_iter()
@@ -241,5 +248,36 @@ mod tests {
         let prepared = prepare_jobs(&request, &AppSettings::default()).unwrap();
 
         assert_eq!(prepared.jobs[0].skip_reason.as_deref(), Some("已是目标格式"));
+    }
+
+    #[test]
+    fn returns_error_when_task_directory_is_blank_for_task_directory_strategy() {
+        let request = ConvertRequest {
+            input_paths: vec!["C:/media/song.wav".to_string()],
+            target_format: "mp3".to_string(),
+            output_strategy: OutputStrategy::TaskDirectory,
+            task_directory: Some("   ".to_string()),
+        };
+
+        let error = prepare_jobs(&request, &AppSettings::default()).unwrap_err();
+
+        assert_eq!(error, "未选择当前任务输出目录");
+    }
+
+    #[test]
+    fn returns_error_when_default_directory_is_blank_for_default_directory_strategy() {
+        let request = ConvertRequest {
+            input_paths: vec!["C:/media/song.wav".to_string()],
+            target_format: "mp3".to_string(),
+            output_strategy: OutputStrategy::DefaultDirectory,
+            task_directory: None,
+        };
+        let settings = AppSettings {
+            default_output_dir: Some("   ".to_string()),
+        };
+
+        let error = prepare_jobs(&request, &settings).unwrap_err();
+
+        assert_eq!(error, "未设置默认输出目录");
     }
 }
