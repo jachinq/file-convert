@@ -11,8 +11,10 @@ pub fn build_output_path(
 ) -> Result<PathBuf, String> {
     if target_format.is_empty()
         || target_format.starts_with('.')
-        || target_format.contains('/')
-        || target_format.contains('\\')
+        || target_format
+            .chars()
+            .any(|value| matches!(value, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
+        || matches!(target_format.chars().last(), Some(' ' | '.'))
     {
         return Err(format!("非法目标格式：{target_format}"));
     }
@@ -133,6 +135,42 @@ mod tests {
             assert!(
                 result.is_err(),
                 "expected invalid target format {invalid_target_format:?} to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_windows_reserved_characters_in_target_format() {
+        for invalid_target_format in ["mp<3", "mp>3", "mp:3", "mp\"3", "mp|3", "mp?3", "mp*3"] {
+            let result = build_output_path(
+                Path::new("C:/media/song.wav"),
+                invalid_target_format,
+                &OutputStrategy::SourceDirectory,
+                None,
+                None,
+            );
+
+            assert!(
+                result.is_err(),
+                "expected Windows-reserved target format {invalid_target_format:?} to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_target_format_with_trailing_space_or_dot() {
+        for invalid_target_format in ["mp3 ", "mp3."] {
+            let result = build_output_path(
+                Path::new("C:/media/song.wav"),
+                invalid_target_format,
+                &OutputStrategy::SourceDirectory,
+                None,
+                None,
+            );
+
+            assert!(
+                result.is_err(),
+                "expected trailing-invalid target format {invalid_target_format:?} to be rejected"
             );
         }
     }
