@@ -9,7 +9,7 @@ import type {
 } from "../types/conversion";
 
 function normalisePath(inputPath: string): string {
-  return inputPath.replaceAll("\\", "/");
+  return inputPath.split("\\").join("/");
 }
 
 function pathKey(inputPath: string): string {
@@ -58,6 +58,8 @@ export function createEmptyTaskState(): ConversionTaskState {
     isRunning: false,
     summary: null,
     error: null,
+    progressCompleted: 0,
+    progressTotal: 0,
   };
 }
 
@@ -150,10 +152,14 @@ export function applyFileStatus(
   state: ConversionTaskState,
   event: FileStatusEvent,
 ): ConversionTaskState {
+  const eventPathKey = pathKey(event.id);
+
   return {
     ...state,
+    progressCompleted: event.completed,
+    progressTotal: event.total,
     items: state.items.map((item) =>
-      item.id === event.id
+      pathKey(item.id) === eventPathKey
         ? {
             ...item,
             status: event.status,

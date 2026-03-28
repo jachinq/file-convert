@@ -17,6 +17,22 @@ describe("detectFileKind", () => {
   it("detects uppercase extensions", () => {
     expect(detectFileKind("C:/media/TRACK.MP3")).toBe("audio");
   });
+
+  it("supports Windows backslash paths when replaceAll is unavailable", () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      String.prototype,
+      "replaceAll",
+    );
+    Reflect.deleteProperty(String.prototype as unknown as Record<string, unknown>, "replaceAll");
+
+    try {
+      expect(detectFileKind("C:\\media\\TRACK.MP3")).toBe("audio");
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(String.prototype, "replaceAll", originalDescriptor);
+      }
+    }
+  });
 });
 
 describe("addPathsToTask", () => {
@@ -62,16 +78,16 @@ describe("addPathsToTask", () => {
 });
 
 describe("applyFileStatus", () => {
-  it("updates only the targeted item", () => {
+  it("updates the targeted Windows item when event id differs only by case", () => {
     const initial = addPathsToTask(createEmptyTaskState(), [
-      "C:/media/track.mp3",
-      "C:/media/podcast.wav",
+      "C:/Media/Track.mp3",
+      "C:/Media/Podcast.wav",
     ]).state;
     const target = initial.items[1];
     const untouched = initial.items[0];
 
     const next = applyFileStatus(initial, {
-      id: target.id,
+      id: "c:/media/podcast.wav",
       status: "success",
       message: "converted",
       outputPath: "D:/converted/podcast.wav",
@@ -86,6 +102,27 @@ describe("applyFileStatus", () => {
       outputPath: "D:/converted/podcast.wav",
     });
     expect(next.items[0]).toEqual(untouched);
+  });
+
+  it("stores event progress in task state", () => {
+    const initial = addPathsToTask(createEmptyTaskState(), [
+      "C:/media/track.mp3",
+      "C:/media/podcast.wav",
+    ]).state;
+
+    const next = applyFileStatus(initial, {
+      id: initial.items[0].id,
+      status: "running",
+      message: null,
+      outputPath: null,
+      completed: 1,
+      total: 2,
+    });
+
+    expect(next).toMatchObject({
+      progressCompleted: 1,
+      progressTotal: 2,
+    });
   });
 });
 

@@ -50,4 +50,6 @@ export interface ConversionTaskState {
   isRunning: boolean;
   summary: ConversionSummary | null;
   error: string | null;
+  progressCompleted: number;
+  progressTotal: number;
 }
