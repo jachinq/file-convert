@@ -1,160 +1,244 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { invoke } from "@tauri-apps/api/core";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import DropZone from "./components/DropZone.vue";
+import FileList from "./components/FileList.vue";
+import SettingsPanel from "./components/SettingsPanel.vue";
+import TaskConfigPanel from "./components/TaskConfigPanel.vue";
+import { FORMAT_OPTIONS } from "./constants/formats";
+import {
+  addPathsToTask,
+  applyFileStatus,
+  applySummary,
+  canStartConversion,
+  createEmptyTaskState,
+} from "./composables/useConverterTask";
+import {
+  listenForDragDrop,
+  listenForFileStatus,
+  listenForTaskSummary,
+  loadSettings,
+  pickFiles,
+  pickFolder,
+  revealOutput,
+  runConversion,
+  saveDefaultOutputDir,
+} from "./services/tauri";
+import type { AppSettings, ConversionTaskState, OutputStrategy } from "./types/conversion";
 
-const greetMsg = ref("");
-const name = ref("");
+const task = reactive<ConversionTaskState>(createEmptyTaskState());
+const settings = reactive<AppSettings>({ defaultOutputDir: null });
+const isDragging = ref(false);
+const duplicates = ref<string[]>([]);
+const unsupported = ref<string[]>([]);
+const mixedKind = ref(false);
+const unlisten: Array<() => void | Promise<void>> = [];
 
-async function greet() {
-  // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-  greetMsg.value = await invoke("greet", { name: name.value });
+const availableFormats = computed(() => (task.kind ? FORMAT_OPTIONS[task.kind] : []));
+const canStart = computed(() => canStartConversion(task, settings));
+
+function replaceTask(next: ConversionTaskState) {
+  Object.assign(task, next);
 }
+
+function handleIncomingPaths(paths: string[]) {
+  const result = addPathsToTask(task, paths);
+  replaceTask(result.state);
+  duplicates.value = result.duplicates;
+  unsupported.value = result.unsupported;
+  mixedKind.value = result.mixedKind;
+}
+
+async function handlePickFiles() {
+  const paths = await pickFiles();
+  handleIncomingPaths(paths);
+}
+
+async function handlePickTaskDirectory() {
+  const selected = await pickFolder();
+  if (selected) {
+    task.taskDirectory = selected;
+  }
+}
+
+async function handlePickDefaultDirectory() {
+  const selected = await pickFolder();
+  if (!selected) {
+    return;
+  }
+
+  const updated = await saveDefaultOutputDir(selected);
+  settings.defaultOutputDir = updated.defaultOutputDir;
+}
+
+async function handleClearDefaultDirectory() {
+  const updated = await saveDefaultOutputDir(null);
+  settings.defaultOutputDir = updated.defaultOutputDir;
+}
+
+function handleRemove(id: string) {
+  task.items = task.items.filter((item) => item.id !== id);
+  if (task.items.length === 0) {
+    replaceTask(createEmptyTaskState());
+  }
+}
+
+function handleClear() {
+  replaceTask(createEmptyTaskState());
+  duplicates.value = [];
+  unsupported.value = [];
+  mixedKind.value = false;
+}
+
+async function handleStart() {
+  task.isRunning = true;
+  task.summary = null;
+  task.error = null;
+
+  try {
+    const summary = await runConversion({
+      inputPaths: task.items.map((item) => item.inputPath),
+      targetFormat: task.outputFormat,
+      outputStrategy: task.outputStrategy as OutputStrategy,
+      taskDirectory: task.taskDirectory,
+    });
+    replaceTask(applySummary(task, summary));
+  } catch (error) {
+    task.isRunning = false;
+    task.error = error instanceof Error ? error.message : String(error);
+  }
+}
+
+async function openFirstOutputDirectory() {
+  const first = task.summary?.outputDirectories[0];
+  if (first) {
+    await revealOutput(first);
+  }
+}
+
+onMounted(async () => {
+  const loaded = await loadSettings();
+  settings.defaultOutputDir = loaded.defaultOutputDir;
+
+  unlisten.push(await listenForDragDrop((paths) => {
+    isDragging.value = false;
+    handleIncomingPaths(paths);
+  }));
+
+  unlisten.push(await listenForFileStatus((payload) => {
+    replaceTask(applyFileStatus(task, payload));
+  }));
+
+  unlisten.push(await listenForTaskSummary((payload) => {
+    replaceTask(applySummary(task, payload));
+  }));
+});
+
+onUnmounted(() => {
+  for (const dispose of unlisten) {
+    void dispose();
+  }
+});
 </script>
 
 <template>
-  <main class="container">
-    <h1>Welcome to Tauri + Vue</h1>
+  <main class="page">
+    <header class="hero">
+      <h1>文件转换器</h1>
+      <p>支持音频、视频、图片的同类型批量转换</p>
+    </header>
 
-    <div class="row">
-      <a href="https://vite.dev" target="_blank">
-        <img src="/vite.svg" class="logo vite" alt="Vite logo" />
-      </a>
-      <a href="https://tauri.app" target="_blank">
-        <img src="/tauri.svg" class="logo tauri" alt="Tauri logo" />
-      </a>
-      <a href="https://vuejs.org/" target="_blank">
-        <img src="./assets/vue.svg" class="logo vue" alt="Vue logo" />
-      </a>
+    <div class="layout">
+      <aside class="sidebar">
+        <SettingsPanel
+          :default-output-dir="settings.defaultOutputDir"
+          @pick-default-directory="handlePickDefaultDirectory"
+          @clear-default-directory="handleClearDefaultDirectory"
+        />
+        <TaskConfigPanel
+          :kind="task.kind"
+          :available-formats="availableFormats"
+          :output-format="task.outputFormat"
+          :output-strategy="task.outputStrategy"
+          :task-directory="task.taskDirectory"
+          :can-start="canStart"
+          :is-running="task.isRunning"
+          @set-format="task.outputFormat = $event"
+          @set-strategy="task.outputStrategy = $event"
+          @pick-task-directory="handlePickTaskDirectory"
+          @start="handleStart"
+          @clear="handleClear"
+        />
+      </aside>
+
+      <section class="content">
+        <DropZone :is-dragging="isDragging" @pick="handlePickFiles" />
+
+        <p v-if="mixedKind" class="warning">当前任务仅支持同类型文件</p>
+        <p v-if="duplicates.length > 0" class="hint">已忽略重复文件：{{ duplicates.join("、") }}</p>
+        <p v-if="unsupported.length > 0" class="warning">不支持的文件：{{ unsupported.join("、") }}</p>
+        <p v-if="task.error" class="warning">{{ task.error }}</p>
+
+        <FileList :items="task.items" @remove="handleRemove" />
+
+        <section v-if="task.summary" class="panel summary">
+          <h2>转换结果</h2>
+          <p>
+            总数 {{ task.summary.total }} / 成功 {{ task.summary.success }} / 失败 {{ task.summary.failed }} /
+            跳过 {{ task.summary.skipped }}
+          </p>
+          <button type="button" @click="openFirstOutputDirectory">打开输出目录</button>
+        </section>
+      </section>
     </div>
-    <p>Click on the Tauri, Vite, and Vue logos to learn more.</p>
-
-    <form class="row" @submit.prevent="greet">
-      <input id="greet-input" v-model="name" placeholder="Enter a name..." />
-      <button type="submit">Greet</button>
-    </form>
-    <p>{{ greetMsg }}</p>
   </main>
 </template>
 
 <style scoped>
-.logo.vite:hover {
-  filter: drop-shadow(0 0 2em #747bff);
-}
-
-.logo.vue:hover {
-  filter: drop-shadow(0 0 2em #249b73);
-}
-
-</style>
-<style>
-:root {
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
-}
-
-.container {
+:global(body) {
   margin: 0;
-  padding-top: 10vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
+  background: #f3f4f6;
+  color: #111827;
+  font-family: Inter, system-ui, sans-serif;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
+.page {
+  min-height: 100vh;
+  padding: 24px;
 }
 
-.logo.tauri:hover {
-  filter: drop-shadow(0 0 2em #24c8db);
+.hero {
+  margin-bottom: 24px;
 }
 
-.row {
-  display: flex;
-  justify-content: center;
+.layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 24px;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
+.sidebar,
+.content {
+  display: grid;
+  gap: 16px;
+  align-content: start;
 }
 
-a:hover {
-  color: #535bf2;
+.panel {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px;
 }
 
-h1 {
-  text-align: center;
+.warning {
+  color: #b91c1c;
 }
 
-input,
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  color: #0f0f0f;
-  background-color: #ffffff;
-  transition: border-color 0.25s;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.2);
+.hint {
+  color: #1d4ed8;
 }
 
-button {
-  cursor: pointer;
+.summary {
+  display: grid;
+  gap: 12px;
 }
-
-button:hover {
-  border-color: #396cd8;
-}
-button:active {
-  border-color: #396cd8;
-  background-color: #e8e8e8;
-}
-
-input,
-button {
-  outline: none;
-}
-
-#greet-input {
-  margin-right: 5px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
-  }
-
-  a:hover {
-    color: #24c8db;
-  }
-
-  input,
-  button {
-    color: #ffffff;
-    background-color: #0f0f0f98;
-  }
-  button:active {
-    background-color: #0f0f0f69;
-  }
-}
-
 </style>
