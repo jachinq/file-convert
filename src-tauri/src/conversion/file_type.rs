@@ -47,6 +47,12 @@ mod tests {
     }
 
     #[test]
+    fn detects_extensions_case_insensitively() {
+        assert_eq!(detect_file_kind(Path::new("clip.MP4")), Some(FileKind::Video));
+        assert_eq!(detect_file_kind(Path::new("photo.JPEG")), Some(FileKind::Image));
+    }
+
+    #[test]
     fn rejects_mixed_file_kinds() {
         let error = ensure_uniform_kind(&[
             PathBuf::from("C:/media/clip.mp4"),
@@ -55,5 +61,12 @@ mod tests {
         .unwrap_err();
 
         assert!(error.contains("同类型"));
+    }
+
+    #[test]
+    fn rejects_empty_inputs() {
+        let error = ensure_uniform_kind(&[]).unwrap_err();
+
+        assert_eq!(error, "请至少选择一个文件");
     }
 }
