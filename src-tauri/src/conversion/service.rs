@@ -202,6 +202,34 @@ mod tests {
     use crate::models::{AppSettings, ConvertRequest, OutputStrategy};
 
     #[test]
+    fn returns_error_when_input_is_empty() {
+        let request = ConvertRequest {
+            input_paths: vec![],
+            target_format: "mp3".to_string(),
+            output_strategy: OutputStrategy::SourceDirectory,
+            task_directory: None,
+        };
+
+        let error = prepare_jobs(&request, &AppSettings::default()).unwrap_err();
+
+        assert_eq!(error, "请至少选择一个文件");
+    }
+
+    #[test]
+    fn returns_error_when_target_format_does_not_match_file_kind() {
+        let request = ConvertRequest {
+            input_paths: vec!["C:/media/song.mp3".to_string()],
+            target_format: "mp4".to_string(),
+            output_strategy: OutputStrategy::SourceDirectory,
+            task_directory: None,
+        };
+
+        let error = prepare_jobs(&request, &AppSettings::default()).unwrap_err();
+
+        assert_eq!(error, "目标格式与当前文件类型不匹配");
+    }
+
+    #[test]
     fn skips_items_already_in_target_format() {
         let request = ConvertRequest {
             input_paths: vec!["C:/media/song.mp3".to_string()],

@@ -49,6 +49,20 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
+    fn returns_default_settings_when_file_is_missing() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("file-convert-missing-settings-{stamp}.json"));
+        let _ = std::fs::remove_file(&path);
+
+        let loaded = load_settings_from_path(&path).unwrap();
+
+        assert_eq!(loaded, AppSettings::default());
+    }
+
+    #[test]
     fn round_trips_settings_file() {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
