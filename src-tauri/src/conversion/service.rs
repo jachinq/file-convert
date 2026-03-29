@@ -24,7 +24,7 @@ pub struct PreparedJob {
 
 #[derive(Debug, Clone)]
 pub struct PreparedTask {
-    pub _kind: FileKind,
+    pub kind: FileKind,
     pub jobs: Vec<PreparedJob>,
 }
 
@@ -134,7 +134,7 @@ pub fn prepare_jobs(request: &ConvertRequest, settings: &AppSettings) -> Result<
         })
         .collect::<Result<Vec<_>, String>>()?;
 
-    Ok(PreparedTask { _kind: kind, jobs })
+    Ok(PreparedTask { kind, jobs })
 }
 
 pub fn run_conversion(
@@ -145,6 +145,7 @@ pub fn run_conversion(
     let settings = settings::load_settings(&app)?;
     let prepared = prepare_jobs(&request, &settings)?;
     let total = prepared.jobs.len();
+    let kind = prepared.kind;
 
     let mut success = 0;
     let mut failed = 0;
@@ -176,7 +177,13 @@ pub fn run_conversion(
 
         emit_running_status(&window, job.id.clone(), completed, total)?;
 
-        match ffmpeg::run_ffmpeg(&app, &job.input_path, &output_path) {
+        match ffmpeg::run_ffmpeg(
+            &app,
+            &job.input_path,
+            &output_path,
+            kind,
+            &request.target_format,
+        ) {
             Ok(()) => {
                 success += 1;
                 completed += 1;
@@ -265,7 +272,42 @@ mod tests {
 
         let prepared = prepare_jobs(&request, &AppSettings::default()).unwrap();
 
+        assert_eq!(prepared.kind, crate::models::FileKind::Audio);
         assert_eq!(prepared.jobs[0].skip_reason.as_deref(), Some("已是目标格式"));
+    }
+
+    #[test]
+    fn keeps_video_kind_for_gpu_aware_execution_path() {
+        let request = ConvertRequest {
+            input_paths: vec!["C:/media/clip.mov".to_string()],
+            target_format: "mp4".to_string(),
+            output_strategy: OutputStrategy::SourceDirectory,
+            task_directory: None,
+        };
+
+        let prepared = prepare_jobs(&request, &AppSettings::default()).unwrap();
+
+        assert_eq!(prepared.kind, crate::models::FileKind::Video);
+        assert_eq!(prepared.jobs.len(), 1);
+        assert!(prepared.jobs[0].output_path.is_some());
+        assert!(prepared.jobs[0].skip_reason.is_none());
+    }
+
+    #[test]
+    fn keeps_image_kind_for_non_video_execution_path() {
+        let request = ConvertRequest {
+            input_paths: vec!["C:/media/poster.png".to_string()],
+            target_format: "jpg".to_string(),
+            output_strategy: OutputStrategy::SourceDirectory,
+            task_directory: None,
+        };
+
+        let prepared = prepare_jobs(&request, &AppSettings::default()).unwrap();
+
+        assert_eq!(prepared.kind, crate::models::FileKind::Image);
+        assert_eq!(prepared.jobs.len(), 1);
+        assert!(prepared.jobs[0].output_path.is_some());
+        assert!(prepared.jobs[0].skip_reason.is_none());
     }
 
     #[test]
