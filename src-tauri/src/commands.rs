@@ -26,12 +26,14 @@ pub fn update_default_output_dir(app: AppHandle, path: Option<String>) -> Result
 }
 
 #[tauri::command]
-pub fn run_conversion(
+pub async fn run_conversion(
     app: AppHandle,
     window: Window,
     request: ConvertRequest,
 ) -> Result<ConvertSummary, String> {
-    conversion::service::run_conversion(app, window, request)
+    tauri::async_runtime::spawn_blocking(move || conversion::service::run_conversion(app, window, request))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 #[cfg(test)]

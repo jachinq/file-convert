@@ -77,6 +77,8 @@ export function addPathsToTask(
     items: [...state.items],
     summary: null,
     error: null,
+    progressCompleted: 0,
+    progressTotal: 0,
   };
 
   const duplicates: string[] = [];
@@ -182,5 +184,7 @@ export function applySummary(
     ...state,
     isRunning: false,
     summary,
+    progressCompleted: summary.total,
+    progressTotal: summary.total,
   };
 }

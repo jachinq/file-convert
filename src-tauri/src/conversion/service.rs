@@ -35,6 +35,48 @@ fn normalize_optional_directory(path: Option<&String>) -> Option<PathBuf> {
     })
 }
 
+fn emit_file_status(window: &Window, event: FileStatusEvent) -> Result<(), String> {
+    window
+        .emit(FILE_STATUS_EVENT, event)
+        .map_err(|err| err.to_string())
+}
+
+fn emit_running_status(window: &Window, job_id: String, completed: usize, total: usize) -> Result<(), String> {
+    emit_file_status(
+        window,
+        FileStatusEvent {
+            id: job_id,
+            status: FileStatus::Running,
+            message: None,
+            output_path: None,
+            completed,
+            total,
+        },
+    )
+}
+
+fn emit_terminal_status(
+    window: &Window,
+    job_id: String,
+    status: FileStatus,
+    message: Option<String>,
+    output_path: Option<String>,
+    completed: usize,
+    total: usize,
+) -> Result<(), String> {
+    emit_file_status(
+        window,
+        FileStatusEvent {
+            id: job_id,
+            status,
+            message,
+            output_path,
+            completed,
+            total,
+        },
+    )
+}
+
 pub fn prepare_jobs(request: &ConvertRequest, settings: &AppSettings) -> Result<PreparedTask, String> {
     if request.input_paths.is_empty() {
         return Err("请至少选择一个文件".to_string());
@@ -114,19 +156,15 @@ pub fn run_conversion(
         if let Some(reason) = job.skip_reason {
             skipped += 1;
             completed += 1;
-            window
-                .emit(
-                    FILE_STATUS_EVENT,
-                    FileStatusEvent {
-                        id: job.id,
-                        status: FileStatus::Skipped,
-                        message: Some(reason),
-                        output_path: None,
-                        completed,
-                        total,
-                    },
-                )
-                .map_err(|err| err.to_string())?;
+            emit_terminal_status(
+                &window,
+                job.id,
+                FileStatus::Skipped,
+                Some(reason),
+                None,
+                completed,
+                total,
+            )?;
             continue;
         }
 
@@ -136,54 +174,34 @@ pub fn run_conversion(
             output_directories.insert(parent.display().to_string());
         }
 
-        window
-            .emit(
-                FILE_STATUS_EVENT,
-                FileStatusEvent {
-                    id: job.id.clone(),
-                    status: FileStatus::Running,
-                    message: None,
-                    output_path: None,
-                    completed,
-                    total,
-                },
-            )
-            .map_err(|err| err.to_string())?;
+        emit_running_status(&window, job.id.clone(), completed, total)?;
 
         match ffmpeg::run_ffmpeg(&app, &job.input_path, &output_path) {
             Ok(()) => {
                 success += 1;
                 completed += 1;
-                window
-                    .emit(
-                        FILE_STATUS_EVENT,
-                        FileStatusEvent {
-                            id: job.id,
-                            status: FileStatus::Success,
-                            message: None,
-                            output_path: Some(output_path.display().to_string()),
-                            completed,
-                            total,
-                        },
-                    )
-                    .map_err(|err| err.to_string())?;
+                emit_terminal_status(
+                    &window,
+                    job.id,
+                    FileStatus::Success,
+                    None,
+                    Some(output_path.display().to_string()),
+                    completed,
+                    total,
+                )?;
             }
             Err(error) => {
                 failed += 1;
                 completed += 1;
-                window
-                    .emit(
-                        FILE_STATUS_EVENT,
-                        FileStatusEvent {
-                            id: job.id,
-                            status: FileStatus::Failed,
-                            message: Some(error),
-                            output_path: None,
-                            completed,
-                            total,
-                        },
-                    )
-                    .map_err(|err| err.to_string())?;
+                emit_terminal_status(
+                    &window,
+                    job.id,
+                    FileStatus::Failed,
+                    Some(error),
+                    None,
+                    completed,
+                    total,
+                )?;
             }
         }
     }

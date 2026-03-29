@@ -156,6 +156,29 @@ describe("App", () => {
     await flushPromises();
   });
 
+  it("shows progress immediately after conversion starts", async () => {
+    const deferred = createDeferred<Awaited<ReturnType<typeof tauri.runConversion>>>();
+    runConversionMock.mockReturnValueOnce(deferred.promise);
+
+    const wrapper = mount(App);
+    await flushPromises();
+    await configureRunnableTask(wrapper);
+
+    await wrapper.get('[data-test="start-button"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("已完成 0 / 2");
+
+    deferred.resolve({
+      total: 2,
+      success: 2,
+      failed: 0,
+      skipped: 0,
+      outputDirectories: ["D:/task-output"],
+    });
+    await flushPromises();
+  });
+
   it("shows initialization errors and still registers later listeners", async () => {
     loadSettingsMock.mockRejectedValueOnce(new Error("load settings failed"));
 

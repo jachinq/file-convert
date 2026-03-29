@@ -26,7 +26,7 @@ import {
 } from "./services/tauri";
 import type { AppSettings, ConversionTaskState, OutputStrategy } from "./types/conversion";
 
-const APP_VERSION = "1.0.2";
+const APP_VERSION = "1.0.3";
 const APP_AUTHOR = "jachin";
 const GITHUB_REPOSITORY_URL = "https://github.com/jachinq/file-convert";
 const FEEDBACK_URL = "https://github.com/jachinq/file-convert/issues";
@@ -48,6 +48,13 @@ const strategyLabels: Record<OutputStrategy, string> = {
 
 const availableFormats = computed(() => (task.kind ? FORMAT_OPTIONS[task.kind] : []));
 const canStart = computed(() => canStartConversion(task, settings));
+const progressText = computed(() => {
+  if (task.progressTotal === 0) {
+    return task.isRunning ? "等待后端返回进度" : "暂无进行中的任务";
+  }
+
+  return `已完成 ${task.progressCompleted} / ${task.progressTotal}`;
+});
 const isAboutOpen = ref(false);
 
 const notices = computed(() => {
@@ -167,6 +174,8 @@ async function handleStart() {
   task.isRunning = true;
   task.summary = null;
   task.error = null;
+  task.progressCompleted = 0;
+  task.progressTotal = task.items.length;
 
   try {
     const summary = await runConversion({
@@ -391,13 +400,17 @@ onUnmounted(() => {
             </div>
 
             <div class="status-board">
-              <div class="status-item">
+              <!-- <div class="status-item">
                 <span>当前目标格式</span>
                 <strong>{{ task.outputFormat === "" ? "未选择" : task.outputFormat }}</strong>
               </div>
               <div class="status-item">
                 <span>当前输出策略</span>
                 <strong>{{ task.outputStrategy ? strategyLabels[task.outputStrategy] : "未选择" }}</strong>
+              </div> -->
+              <div class="status-item">
+                <span>整体进度</span>
+                <strong>{{ progressText }}</strong>
               </div>
               <div class="status-item">
                 <span>推荐动作</span>

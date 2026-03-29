@@ -51,6 +51,21 @@ describe("addPathsToTask", () => {
     expect(result.mixedKind).toBe(false);
   });
 
+  it("clears previous progress when files are added to the task", () => {
+    const initial = {
+      ...createEmptyTaskState(),
+      progressCompleted: 1,
+      progressTotal: 2,
+    };
+
+    const result = addPathsToTask(initial, ["C:/media/track.mp3"]);
+
+    expect(result.state).toMatchObject({
+      progressCompleted: 0,
+      progressTotal: 0,
+    });
+  });
+
   it("deduplicates Windows paths that differ only by case", () => {
     const initial = createEmptyTaskState();
     const result = addPathsToTask(initial, [
@@ -145,6 +160,23 @@ describe("applySummary", () => {
 
     expect(next.summary).toEqual(summary);
     expect(next.isRunning).toBe(false);
+  });
+
+  it("marks progress as complete when summary arrives", () => {
+    const summary: ConversionSummary = {
+      total: 3,
+      success: 2,
+      failed: 1,
+      skipped: 0,
+      outputDirectories: ["D:/converted"],
+    };
+
+    const next = applySummary(createEmptyTaskState(), summary);
+
+    expect(next).toMatchObject({
+      progressCompleted: 3,
+      progressTotal: 3,
+    });
   });
 });
 
