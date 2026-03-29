@@ -40,11 +40,11 @@ const unsupported = ref<string[]>([]);
 const mixedKind = ref(false);
 const unlisten: Array<() => void | Promise<void>> = [];
 
-const strategyLabels: Record<OutputStrategy, string> = {
-  defaultDirectory: "默认目录",
-  sourceDirectory: "源文件目录",
-  taskDirectory: "本次任务目录",
-};
+// const strategyLabels: Record<OutputStrategy, string> = {
+//   defaultDirectory: "默认目录",
+//   sourceDirectory: "源文件目录",
+//   taskDirectory: "本次任务目录",
+// };
 
 const availableFormats = computed(() => (task.kind ? FORMAT_OPTIONS[task.kind] : []));
 const canStart = computed(() => canStartConversion(task, settings));
