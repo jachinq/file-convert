@@ -26,7 +26,7 @@ import {
 } from "./services/tauri";
 import type { AppSettings, ConversionTaskState, OutputStrategy } from "./types/conversion";
 
-const APP_VERSION = "1.0.3";
+const APP_VERSION = "1.0.4";
 const APP_AUTHOR = "jachin";
 const GITHUB_REPOSITORY_URL = "https://github.com/jachinq/file-convert";
 const FEEDBACK_URL = "https://github.com/jachinq/file-convert/issues";
