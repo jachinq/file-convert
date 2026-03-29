@@ -94,5 +94,6 @@ function handleStrategyChange(event: Event) {
 .actions {
   display: flex;
   gap: 12px;
+  justify-content: end;
 }
 </style>

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import type {
   AppSettings,
   ConversionSummary,
@@ -69,4 +69,8 @@ export async function listenForTaskSummary(
 
 export async function revealOutput(path: string): Promise<void> {
   await openPath(path);
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  await openUrl(url);
 }

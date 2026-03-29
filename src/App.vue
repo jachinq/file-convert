@@ -17,6 +17,7 @@ import {
   listenForFileStatus,
   listenForTaskSummary,
   loadSettings,
+  openExternalUrl,
   pickFiles,
   pickFolder,
   revealOutput,
@@ -24,6 +25,12 @@ import {
   saveDefaultOutputDir,
 } from "./services/tauri";
 import type { AppSettings, ConversionTaskState, OutputStrategy } from "./types/conversion";
+
+const APP_VERSION = "1.0.2";
+const APP_AUTHOR = "jachin";
+const GITHUB_REPOSITORY_URL = "https://github.com/jachinq/file-convert";
+const FEEDBACK_URL = "https://github.com/jachinq/file-convert/issues";
+const CHANGELOG_URL = "https://github.com/jachinq/file-convert/releases";
 
 const task = reactive<ConversionTaskState>(createEmptyTaskState());
 const settings = reactive<AppSettings>({ defaultOutputDir: null });
@@ -41,7 +48,7 @@ const strategyLabels: Record<OutputStrategy, string> = {
 
 const availableFormats = computed(() => (task.kind ? FORMAT_OPTIONS[task.kind] : []));
 const canStart = computed(() => canStartConversion(task, settings));
-
+const isAboutOpen = ref(false);
 
 const notices = computed(() => {
   const result: Array<{ text: string; tone: "warning" | "info" | "danger" }> = [];
@@ -50,10 +57,10 @@ const notices = computed(() => {
     result.push({ text: "单次任务仅支持同类型文件，请不要混合不同种类的文件。", tone: "warning" });
   }
   if (duplicates.value.length > 0) {
-    result.push({ text: `已忽略重复文件：${duplicates.value.join("、")}` , tone: "info" });
+    result.push({ text: `已忽略重复文件：${duplicates.value.join("、")}`, tone: "info" });
   }
   if (unsupported.value.length > 0) {
-    result.push({ text: `不支持的文件：${unsupported.value.join("、")}` , tone: "danger" });
+    result.push({ text: `不支持的文件：${unsupported.value.join("、")}`, tone: "danger" });
   }
   if (task.error) {
     result.push({ text: task.error, tone: "danger" });
@@ -133,6 +140,29 @@ function handleClear() {
   mixedKind.value = false;
 }
 
+function openAboutDialog() {
+  isAboutOpen.value = true;
+}
+
+function closeAboutDialog() {
+  isAboutOpen.value = false;
+}
+
+async function openAboutLink(url: string) {
+  try {
+    await openExternalUrl(url);
+    task.error = null;
+  } catch (error) {
+    setTaskError(error);
+  }
+}
+
+function handleWindowKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape" && isAboutOpen.value) {
+    closeAboutDialog();
+  }
+}
+
 async function handleStart() {
   task.isRunning = true;
   task.summary = null;
@@ -175,6 +205,8 @@ async function registerListener(register: () => Promise<() => void | Promise<voi
 }
 
 onMounted(async () => {
+  window.addEventListener("keydown", handleWindowKeydown);
+
   try {
     const loaded = await loadSettings();
     settings.defaultOutputDir = loaded.defaultOutputDir;
@@ -204,6 +236,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener("keydown", handleWindowKeydown);
+
   for (const dispose of unlisten) {
     void dispose();
   }
@@ -216,17 +250,69 @@ onUnmounted(() => {
     <div class="backdrop backdrop--two"></div>
 
     <section class="hero">
-      <div class="hero__copy">
+      <div>
         <p class="eyebrow">File Convert Studio</p>
-        <h1>文件转换器</h1>
+        <button
+          type="button"
+          class="hero__title-button"
+          @click="openAboutDialog"
+        >
+          <h1>文件转换器</h1>
+        </button>
       </div>
 
       <div>
         <span class="hero__lead">
         面向音频、视频、图片的同类批量处理工具。
-      </span> 
+      </span>
       <br>
-      <span  class="hero__lead">1.拖入同类文件 2.设置转换策略 3.开始转换</span>
+      <span class="hero__lead">1. 拖入同类文件 2. 设置转换策略 3. 开始转换</span>
+      </div>
+    </section>
+
+    <section
+      v-if="isAboutOpen"
+      class="about-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="about-dialog-title"
+      @click.self="closeAboutDialog"
+    >
+      <div class="panel-shell panel-shell--soft about-dialog__panel">
+        <div class="section-heading section-heading--inline">
+          <div>
+            <strong>关于应用</strong>
+          </div>
+          <button type="button" class="about-dialog__close" @click="closeAboutDialog">
+            关闭
+          </button>
+        </div>
+
+        <div class="about-dialog__content">
+          <p>
+            <strong id="about-dialog-title">File Convert Studio</strong>是一个基于 Tauri 和 Vue 构建的本地文件转换工具，面向音频、视频、图片等文件的批量转换场景。
+          </p>
+          <p>
+            你可以将同类型文件拖入输入区域，选择目标格式和输出策略后开始执行转换。应用会在任务过程中展示每个文件的状态，并在结束后汇总成功、失败和跳过的结果。
+          </p>
+
+          <div class="about-meta">
+            <div class="about-meta__item">
+              <span>应用版本号</span>
+              <strong>{{ APP_VERSION }}</strong>
+            </div>
+            <div class="about-meta__item">
+              <span>作者</span>
+              <strong>{{ APP_AUTHOR }}</strong>
+            </div>
+          </div>
+
+          <div class="about-links">
+            <button type="button" @click="openAboutLink(GITHUB_REPOSITORY_URL)">GitHub</button>
+            <button type="button" @click="openAboutLink(FEEDBACK_URL)">反馈入口</button>
+            <button type="button" @click="openAboutLink(CHANGELOG_URL)">更新日志</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -291,7 +377,6 @@ onUnmounted(() => {
           <section class="panel-shell panel-shell--feature workspace-grid__main">
             <div class="section-heading section-heading--inline">
               <div>
-                <span>任务明细</span>
                 <strong>文件列表</strong>
               </div>
               <p>{{ task.items.length > 0 ? `已载入 ${task.items.length} 个文件` : "等待添加文件" }}</p>
@@ -325,7 +410,6 @@ onUnmounted(() => {
         <section v-if="task.summary" class="panel-shell panel-shell--result summary-card">
           <div class="section-heading section-heading--inline">
             <div>
-              <span>结果总览</span>
               <strong>转换结果</strong>
             </div>
             <button type="button" class="summary-card__action" @click="openFirstOutputDirectory">
@@ -387,7 +471,7 @@ onUnmounted(() => {
   --shadow: 0 22px 60px rgba(87, 57, 31, 0.12);
   position: relative;
   min-height: 100vh;
-  padding: 32px;
+  padding: 28px;
   overflow: hidden;
 }
 
@@ -469,6 +553,101 @@ onUnmounted(() => {
   gap: 24px;
   margin-bottom: 28px;
   /* padding: 28px; */
+}
+
+.hero__title-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+
+.hero__title-button:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  color: #0f766e;
+}
+
+.hero__title-button:focus-visible {
+  outline: none;
+  border-radius: 18px;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.16);
+}
+
+.about-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(36, 28, 21, 0.34);
+  backdrop-filter: blur(10px);
+}
+
+.about-dialog__panel {
+  width: min(680px, 100%);
+}
+
+.about-dialog__content {
+  display: grid;
+  gap: 14px;
+  padding: 16px 22px 24px;
+}
+
+.about-dialog__content p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.8;
+}
+
+.about-dialog__close {
+  min-width: 88px;
+}
+
+.about-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.about-meta__item {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.about-meta__item span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.about-meta__item strong {
+  font-size: 15px;
+  word-break: break-word;
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.about-links button {
+  min-width: 120px;
+}
+
+.about-dialog__close:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 
 .eyebrow,
@@ -893,7 +1072,8 @@ onUnmounted(() => {
   }
 
   .hero__stats,
-  .summary-metrics {
+  .summary-metrics,
+  .about-meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -915,6 +1095,7 @@ onUnmounted(() => {
   .section-heading,
   .status-board,
   .summary-metrics,
+  .about-dialog__content,
   :deep(.panel) {
     padding-left: 16px;
     padding-right: 16px;
@@ -926,7 +1107,8 @@ onUnmounted(() => {
   }
 
   .hero__stats,
-  .summary-metrics {
+  .summary-metrics,
+  .about-meta {
     grid-template-columns: 1fr;
   }
 
@@ -939,3 +1121,4 @@ onUnmounted(() => {
   }
 }
 </style>
+
