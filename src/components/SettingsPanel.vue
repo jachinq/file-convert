@@ -11,8 +11,8 @@ const emit = defineEmits<{
 
 <template>
   <section class="panel">
-    <h2>设置</h2>
-    <p>默认输出目录：{{ defaultOutputDir ?? "尚未配置" }}</p>
+    <!-- <h2>设置</h2> -->
+    <span>默认输出目录：<span style="font-size: 12px;">{{ defaultOutputDir ?? "尚未配置" }}</span></span>
     <div class="actions">
       <button type="button" @click="emit('pickDefaultDirectory')">设置默认目录</button>
       <button type="button" @click="emit('clearDefaultDirectory')">清空默认目录</button>
@@ -32,5 +32,6 @@ const emit = defineEmits<{
 .actions {
   display: flex;
   gap: 12px;
+  justify-content: end;
 }
 </style>

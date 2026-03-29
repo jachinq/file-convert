@@ -13,7 +13,7 @@ const emit = defineEmits<{
 
 <template>
   <section class="panel">
-    <h2>文件列表</h2>
+    <!-- <h2>文件列表</h2> -->
     <p v-if="items.length === 0">尚未添加文件</p>
     <ul v-else class="file-list">
       <li v-for="item in items" :key="item.id" class="file-row">

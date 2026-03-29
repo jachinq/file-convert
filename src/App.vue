@@ -33,8 +33,34 @@ const unsupported = ref<string[]>([]);
 const mixedKind = ref(false);
 const unlisten: Array<() => void | Promise<void>> = [];
 
+const strategyLabels: Record<OutputStrategy, string> = {
+  defaultDirectory: "默认目录",
+  sourceDirectory: "源文件目录",
+  taskDirectory: "本次任务目录",
+};
+
 const availableFormats = computed(() => (task.kind ? FORMAT_OPTIONS[task.kind] : []));
 const canStart = computed(() => canStartConversion(task, settings));
+
+
+const notices = computed(() => {
+  const result: Array<{ text: string; tone: "warning" | "info" | "danger" }> = [];
+
+  if (mixedKind.value) {
+    result.push({ text: "单次任务仅支持同类型文件，请不要混合不同种类的文件。", tone: "warning" });
+  }
+  if (duplicates.value.length > 0) {
+    result.push({ text: `已忽略重复文件：${duplicates.value.join("、")}` , tone: "info" });
+  }
+  if (unsupported.value.length > 0) {
+    result.push({ text: `不支持的文件：${unsupported.value.join("、")}` , tone: "danger" });
+  }
+  if (task.error) {
+    result.push({ text: task.error, tone: "danger" });
+  }
+
+  return result;
+});
 
 function replaceTask(next: ConversionTaskState) {
   Object.assign(task, next);
@@ -157,18 +183,24 @@ onMounted(async () => {
     setTaskError(error);
   }
 
-  await registerListener(async () => listenForDragDrop((paths) => {
-    isDragging.value = false;
-    handleIncomingPaths(paths);
-  }));
+  await registerListener(async () =>
+    listenForDragDrop((paths) => {
+      isDragging.value = false;
+      handleIncomingPaths(paths);
+    }),
+  );
 
-  await registerListener(async () => listenForFileStatus((payload) => {
-    replaceTask(applyFileStatus(task, payload));
-  }));
+  await registerListener(async () =>
+    listenForFileStatus((payload) => {
+      replaceTask(applyFileStatus(task, payload));
+    }),
+  );
 
-  await registerListener(async () => listenForTaskSummary((payload) => {
-    replaceTask(applySummary(task, payload));
-  }));
+  await registerListener(async () =>
+    listenForTaskSummary((payload) => {
+      replaceTask(applySummary(task, payload));
+    }),
+  );
 });
 
 onUnmounted(() => {
@@ -180,51 +212,145 @@ onUnmounted(() => {
 
 <template>
   <main class="page">
-    <header class="hero">
-      <h1>文件转换器</h1>
-      <p>支持音频、视频、图片的同类型批量转换</p>
-    </header>
+    <div class="backdrop backdrop--one"></div>
+    <div class="backdrop backdrop--two"></div>
+
+    <section class="hero">
+      <div class="hero__copy">
+        <p class="eyebrow">File Convert Studio</p>
+        <h1>文件转换器</h1>
+      </div>
+
+      <div>
+        <span class="hero__lead">
+        面向音频、视频、图片的同类批量处理工具。
+      </span> 
+      <br>
+      <span  class="hero__lead">1.拖入同类文件 2.设置转换策略 3.开始转换</span>
+      </div>
+    </section>
 
     <div class="layout">
       <aside class="sidebar">
-        <SettingsPanel
-          :default-output-dir="settings.defaultOutputDir"
-          @pick-default-directory="handlePickDefaultDirectory"
-          @clear-default-directory="handleClearDefaultDirectory"
-        />
-        <TaskConfigPanel
-          :kind="task.kind"
-          :available-formats="availableFormats"
-          :output-format="task.outputFormat"
-          :output-strategy="task.outputStrategy"
-          :task-directory="task.taskDirectory"
-          :can-start="canStart"
-          :is-running="task.isRunning"
-          @set-format="task.outputFormat = $event"
-          @set-strategy="task.outputStrategy = $event"
-          @pick-task-directory="handlePickTaskDirectory"
-          @start="handleStart"
-          @clear="handleClear"
-        />
+        <section class="panel-shell panel-shell--soft">
+          <div class="section-heading">
+            <strong>转换策略</strong>
+          </div>
+          <TaskConfigPanel
+            :kind="task.kind"
+            :available-formats="availableFormats"
+            :output-format="task.outputFormat"
+            :output-strategy="task.outputStrategy"
+            :task-directory="task.taskDirectory"
+            :can-start="canStart"
+            :is-running="task.isRunning"
+            @set-format="task.outputFormat = $event"
+            @set-strategy="task.outputStrategy = $event"
+            @pick-task-directory="handlePickTaskDirectory"
+            @start="handleStart"
+            @clear="handleClear"
+          />
+        </section>
+
+        <section class="panel-shell panel-shell--soft">
+          <div class="section-heading">
+            <strong>偏好设置</strong>
+          </div>
+          <SettingsPanel
+            :default-output-dir="settings.defaultOutputDir"
+            @pick-default-directory="handlePickDefaultDirectory"
+            @clear-default-directory="handleClearDefaultDirectory"
+          />
+        </section>
       </aside>
 
       <section class="content">
-        <DropZone :is-dragging="isDragging" @pick="handlePickFiles" />
+        <section class="panel-shell panel-shell--feature">
+          <div class="section-heading section-heading--inline">
+            <div>
+              <span>输入区域</span>
+              <!-- <strong>拖放或手动选择文件</strong> -->
+            </div>
+            <p>支持同一任务内的同类型文件批量处理。</p>
+          </div>
+          <DropZone :is-dragging="isDragging" @pick="handlePickFiles" />
+        </section>
 
-        <p v-if="mixedKind" class="warning">当前任务仅支持同类型文件</p>
-        <p v-if="duplicates.length > 0" class="hint">已忽略重复文件：{{ duplicates.join("、") }}</p>
-        <p v-if="unsupported.length > 0" class="warning">不支持的文件：{{ unsupported.join("、") }}</p>
-        <p v-if="task.error" class="warning">{{ task.error }}</p>
+        <section v-if="notices.length > 0" class="notice-stack">
+          <article
+            v-for="notice in notices"
+            :key="notice.text"
+            class="notice"
+            :class="`notice--${notice.tone}`"
+          >
+            {{ notice.text }}
+          </article>
+        </section>
 
-        <FileList :items="task.items" :is-running="task.isRunning" @remove="handleRemove" />
+        <section class="workspace-grid">
+          <section class="panel-shell panel-shell--feature workspace-grid__main">
+            <div class="section-heading section-heading--inline">
+              <div>
+                <span>任务明细</span>
+                <strong>文件列表</strong>
+              </div>
+              <p>{{ task.items.length > 0 ? `已载入 ${task.items.length} 个文件` : "等待添加文件" }}</p>
+            </div>
+            <FileList :items="task.items" :is-running="task.isRunning" @remove="handleRemove" />
+          </section>
 
-        <section v-if="task.summary" class="panel summary">
-          <h2>转换结果</h2>
-          <p>
-            总数 {{ task.summary.total }} / 成功 {{ task.summary.success }} / 失败 {{ task.summary.failed }} /
-            跳过 {{ task.summary.skipped }}
-          </p>
-          <button type="button" @click="openFirstOutputDirectory">打开输出目录</button>
+          <section class="panel-shell panel-shell--soft workspace-grid__side">
+            <div class="section-heading">
+              <span>执行状态</span>
+              <strong>{{ task.isRunning ? "正在转换" : canStart ? "准备就绪" : "等待配置" }}</strong>
+            </div>
+
+            <div class="status-board">
+              <div class="status-item">
+                <span>当前目标格式</span>
+                <strong>{{ task.outputFormat === "" ? "未选择" : task.outputFormat }}</strong>
+              </div>
+              <div class="status-item">
+                <span>当前输出策略</span>
+                <strong>{{ task.outputStrategy ? strategyLabels[task.outputStrategy] : "未选择" }}</strong>
+              </div>
+              <div class="status-item">
+                <span>推荐动作</span>
+                <strong>{{ canStart ? "可以开始转换" : "请先完成配置：设置目标格式和输出目录" }}</strong>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <section v-if="task.summary" class="panel-shell panel-shell--result summary-card">
+          <div class="section-heading section-heading--inline">
+            <div>
+              <span>结果总览</span>
+              <strong>转换结果</strong>
+            </div>
+            <button type="button" class="summary-card__action" @click="openFirstOutputDirectory">
+              打开输出目录
+            </button>
+          </div>
+
+          <div class="summary-metrics">
+            <div class="summary-metric">
+              <span>总数</span>
+              <strong>{{ task.summary.total }}</strong>
+            </div>
+            <div class="summary-metric summary-metric--success">
+              <span>成功</span>
+              <strong>{{ task.summary.success }}</strong>
+            </div>
+            <div class="summary-metric summary-metric--danger">
+              <span>失败</span>
+              <strong>{{ task.summary.failed }}</strong>
+            </div>
+            <div class="summary-metric summary-metric--muted">
+              <span>跳过</span>
+              <strong>{{ task.summary.skipped }}</strong>
+            </div>
+          </div>
         </section>
       </section>
     </div>
@@ -234,49 +360,582 @@ onUnmounted(() => {
 <style scoped>
 :global(body) {
   margin: 0;
-  background: #f3f4f6;
-  color: #111827;
-  font-family: Inter, system-ui, sans-serif;
+  min-width: 320px;
+  background:
+    radial-gradient(circle at top, rgba(203, 213, 225, 0.45), transparent 32%),
+    linear-gradient(180deg, #fffaf2 0%, #f5efe2 48%, #efe8db 100%);
+  color: #241c15;
+  font-family: "Segoe UI Variable Text", "Microsoft YaHei UI", "PingFang SC", "Noto Serif SC", serif;
+}
+
+:global(*) {
+  box-sizing: border-box;
 }
 
 .page {
+  --bg: rgba(255, 251, 245, 0.72);
+  --bg-strong: rgba(255, 248, 238, 0.9);
+  --line: rgba(93, 63, 36, 0.14);
+  --line-strong: rgba(93, 63, 36, 0.22);
+  --text: #241c15;
+  --muted: #6e5a49;
+  --primary: #8b5e34;
+  --primary-deep: #6f451f;
+  --accent: #0f766e;
+  --warning: #b7791f;
+  --danger: #b42318;
+  --shadow: 0 22px 60px rgba(87, 57, 31, 0.12);
+  position: relative;
   min-height: 100vh;
-  padding: 24px;
+  padding: 32px;
+  overflow: hidden;
+}
+
+.backdrop {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(18px);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.backdrop--one {
+  top: -80px;
+  right: -40px;
+  width: 280px;
+  height: 280px;
+  background: rgba(214, 163, 101, 0.35);
+}
+
+.backdrop--two {
+  left: -100px;
+  bottom: 60px;
+  width: 320px;
+  height: 320px;
+  background: rgba(52, 159, 145, 0.18);
+}
+
+.hero,
+.layout {
+  position: relative;
+  z-index: 1;
+}
+
+.panel-shell {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(20px);
+}
+
+.panel-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.55), transparent 40%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(111, 69, 31, 0.035) 0,
+      rgba(111, 69, 31, 0.035) 1px,
+      transparent 1px,
+      transparent 18px
+    );
+  pointer-events: none;
+}
+
+.panel-shell > * {
+  position: relative;
+  z-index: 1;
+}
+
+.panel-shell--soft {
+  background: rgba(255, 250, 244, 0.82);
+}
+
+.panel-shell--feature {
+  background: linear-gradient(180deg, rgba(255, 252, 247, 0.94), rgba(249, 241, 229, 0.92));
+}
+
+.panel-shell--result {
+  background: linear-gradient(180deg, rgba(244, 252, 250, 0.94), rgba(236, 247, 244, 0.92));
 }
 
 .hero {
-  margin-bottom: 24px;
+  display: flex;
+  gap: 24px;
+  margin-bottom: 28px;
+  /* padding: 28px; */
+}
+
+.eyebrow,
+.section-heading span,
+.hero-badge small,
+.stat-card span,
+.summary-metric span,
+.status-item span {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--primary-deep);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hero h1 {
+  margin: 0;
+  /* max-width: 9ch; */
+  font-family: "Georgia", "Times New Roman", serif;
+  /* font-size: clamp(2.4rem, 4vw, 4.6rem); */
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+}
+
+.hero__lead {
+  max-width: 62ch;
+  /* margin: 18px 0 0; */
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.hero__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.hero-badge {
+  display: grid;
+  gap: 6px;
+  min-width: 148px;
+  padding: 14px 16px;
+  border: 1px solid rgba(111, 69, 31, 0.16);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.hero-badge small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.hero-badge strong {
+  font-size: 15px;
+}
+
+.hero__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-content: center;
+}
+
+.stat-card {
+  display: grid;
+  gap: 8px;
+  /* min-height: 132px; */
+  padding: 18px;
+  border-radius: 22px;
+  border: 1px solid transparent;
+}
+
+.stat-card span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stat-card strong {
+  align-self: end;
+  font-family: "Georgia", "Times New Roman", serif;
+  font-size: clamp(2rem, 3vw, 2.8rem);
+  line-height: 1;
+}
+
+.stat-card--primary {
+  background: linear-gradient(180deg, rgba(139, 94, 52, 0.14), rgba(139, 94, 52, 0.24));
+  border-color: rgba(139, 94, 52, 0.18);
+}
+
+.stat-card--neutral {
+  background: linear-gradient(180deg, rgba(107, 114, 128, 0.08), rgba(107, 114, 128, 0.15));
+  border-color: rgba(107, 114, 128, 0.14);
+}
+
+.stat-card--warm {
+  background: linear-gradient(180deg, rgba(183, 121, 31, 0.12), rgba(183, 121, 31, 0.2));
+  border-color: rgba(183, 121, 31, 0.18);
+}
+
+.stat-card--success {
+  background: linear-gradient(180deg, rgba(15, 118, 110, 0.12), rgba(15, 118, 110, 0.22));
+  border-color: rgba(15, 118, 110, 0.18);
 }
 
 .layout {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 340px minmax(0, 1fr);
   gap: 24px;
 }
 
 .sidebar,
 .content {
   display: grid;
-  gap: 16px;
+  gap: 18px;
   align-content: start;
 }
 
-.panel {
-  background: #ffffff;
-  border-radius: 16px;
-  padding: 20px;
+.section-heading {
+  display: grid;
+  gap: 6px;
+  padding: 18px 22px 0;
 }
 
-.warning {
-  color: #b91c1c;
+.section-heading--inline {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: end;
 }
 
-.hint {
+.section-heading span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.section-heading strong {
+  font-family: "Georgia", "Times New Roman", serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.section-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.notice-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.notice {
+  padding: 14px 18px;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.notice--info {
+  background: rgba(59, 130, 246, 0.09);
+  border-color: rgba(59, 130, 246, 0.18);
   color: #1d4ed8;
 }
 
-.summary {
+.notice--warning {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(180, 83, 9, 0.2);
+  color: #9a3412;
+}
+
+.notice--danger {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.16);
+  color: var(--danger);
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.8fr);
+  gap: 18px;
+}
+
+.status-board {
   display: grid;
   gap: 12px;
+  padding: 20px 22px 22px;
+}
+
+.status-item {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.52);
+}
+
+.status-item span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.status-item strong {
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.summary-card {
+  padding-bottom: 6px;
+}
+
+.summary-card__action {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 18px;
+  background: linear-gradient(135deg, #0f766e, #115e59);
+  color: #f8fafc;
+  font-weight: 700;
+  box-shadow: 0 12px 24px rgba(15, 118, 110, 0.22);
+  cursor: pointer;
+}
+
+.summary-card__action:hover {
+  transform: translateY(-1px);
+}
+
+.summary-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px 22px 22px;
+}
+
+.summary-metric {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.64);
+  border: 1px solid rgba(15, 118, 110, 0.12);
+}
+
+.summary-metric span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.summary-metric strong {
+  font-family: "Georgia", "Times New Roman", serif;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.summary-metric--success {
+  background: rgba(15, 118, 110, 0.1);
+}
+
+.summary-metric--danger {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.summary-metric--muted {
+  background: rgba(107, 114, 128, 0.08);
+}
+
+:deep(.panel) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 22px;
+  box-shadow: none;
+}
+
+:deep(h2) {
+  margin: 0;
+  font-family: "Georgia", "Times New Roman", serif;
+  font-size: 1.2rem;
+}
+
+:deep(p) {
+  color: var(--muted);
+}
+
+:deep(button),
+:deep(select) {
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+:deep(button) {
+  border: 1px solid rgba(111, 69, 31, 0.16);
+  border-radius: 14px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+:deep(button:hover:not(:disabled)) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 18px rgba(87, 57, 31, 0.12);
+}
+
+:deep(button:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:deep(select) {
+  min-height: 46px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 0 14px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--text);
+}
+
+:deep(select:focus),
+:deep(button:focus-visible) {
+  outline: none;
+  border-color: rgba(15, 118, 110, 0.45);
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12);
+}
+
+:deep(.actions) {
+  flex-wrap: wrap;
+}
+
+:deep(.drop-zone) {
+  min-height: 220px;
+  border: 1.5px dashed rgba(111, 69, 31, 0.26);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at top, rgba(255, 255, 255, 0.85), transparent 52%),
+    linear-gradient(135deg, rgba(255, 250, 244, 0.98), rgba(244, 233, 214, 0.94));
+  color: var(--text);
+  gap: 12px;
+  padding: 28px;
+  text-align: center;
+}
+
+:deep(.drop-zone strong) {
+  font-family: "Georgia", "Times New Roman", serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+:deep(.drop-zone span) {
+  max-width: 28ch;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+:deep(.drop-zone--active) {
+  transform: scale(1.01);
+  border-color: rgba(15, 118, 110, 0.42);
+  background:
+    radial-gradient(circle at top, rgba(255, 255, 255, 0.92), transparent 48%),
+    linear-gradient(135deg, rgba(233, 250, 247, 0.98), rgba(223, 244, 239, 0.94));
+}
+
+:deep(.file-list) {
+  gap: 14px;
+}
+
+:deep(.file-row) {
+  align-items: start;
+  padding: 16px;
+  border: 1px solid rgba(111, 69, 31, 0.12);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+:deep(.file-row strong) {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+:deep(.meta) {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+:deep(.field) {
+  gap: 10px;
+}
+
+:deep(.field > span) {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+:deep(small) {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+@media (max-width: 1100px) {
+  .hero,
+  .layout,
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero__stats,
+  .summary-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 18px;
+  }
+
+  .hero,
+  .panel-shell {
+    border-radius: 22px;
+  }
+
+  .hero {
+    padding: 20px;
+  }
+
+  .section-heading,
+  .status-board,
+  .summary-metrics,
+  :deep(.panel) {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .section-heading--inline {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .hero__stats,
+  .summary-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  :deep(.file-row) {
+    flex-direction: column;
+  }
+
+  :deep(.drop-zone) {
+    min-height: 180px;
+  }
 }
 </style>

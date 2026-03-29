@@ -52,7 +52,7 @@ export function createEmptyTaskState(): ConversionTaskState {
   return {
     kind: null,
     outputFormat: "",
-    outputStrategy: null,
+    outputStrategy: 'sourceDirectory',
     taskDirectory: null,
     items: [],
     isRunning: false,

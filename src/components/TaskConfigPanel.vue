@@ -27,8 +27,8 @@ function handleStrategyChange(event: Event) {
 
 <template>
   <section class="panel">
-    <h2>转换配置</h2>
-    <p>当前类型：{{ kind ?? "未识别" }}</p>
+    <!-- <h2>转换配置</h2> -->
+    <span>当前类型：<strong>{{ kind ?? "未识别" }}</strong></span>
 
     <label class="field">
       <span>目标格式</span>
@@ -53,7 +53,7 @@ function handleStrategyChange(event: Event) {
         :disabled="!kind || isRunning"
         @change="handleStrategyChange"
       >
-        <option value="">请选择</option>
+        <!-- <option value="">请选择</option> -->
         <option value="defaultDirectory">应用默认路径</option>
         <option value="sourceDirectory">源文件目录</option>
         <option value="taskDirectory">当前任务一次性路径</option>
