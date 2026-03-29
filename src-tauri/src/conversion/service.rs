@@ -24,7 +24,7 @@ pub struct PreparedJob {
 
 #[derive(Debug, Clone)]
 pub struct PreparedTask {
-    pub kind: FileKind,
+    pub _kind: FileKind,
     pub jobs: Vec<PreparedJob>,
 }
 
@@ -92,7 +92,7 @@ pub fn prepare_jobs(request: &ConvertRequest, settings: &AppSettings) -> Result<
         })
         .collect::<Result<Vec<_>, String>>()?;
 
-    Ok(PreparedTask { kind, jobs })
+    Ok(PreparedTask { _kind: kind, jobs })
 }
 
 pub fn run_conversion(
